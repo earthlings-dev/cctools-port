@@ -1371,11 +1371,9 @@ public:
 		}
 		const char* s = strstr(name, "CLASS_$_");
 		if ( s != NULL ) {
-			char temp[strlen(name)+16];
-			strcpy(temp, ".objc_class_name_");
-			strcat(temp, &s[8]);
-			if ( _options.wasRemovedExport(temp) ) {
-				warning("ignoring undefined symbol %s from -exported_symbols_list", temp);
+			std::string temp = std::string(".objc_class_name_") + &s[8];
+			if ( _options.wasRemovedExport(temp.c_str()) ) {
+				warning("ignoring undefined symbol %s from -exported_symbols_list", temp.c_str());
 				return true;
 			}
 		}

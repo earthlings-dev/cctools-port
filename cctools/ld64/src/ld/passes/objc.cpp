@@ -1769,8 +1769,7 @@ static void forEachMethod(ld::Internal& state, const ld::Atom* categoryMethodLis
 	const uint32_t ptrSize 			= sizeof(typename A::P::uint_t);
 	const bool     isProtocolList 	= (entrySize == 2*ptrSize);
 	const bool     relMethodList 	= MethodList<A>::usesRelativeMethodList(state, categoryMethodListAtom);
-	MethodEntryInfo methods[count];
-	bzero(methods, sizeof(methods));
+	std::vector<MethodEntryInfo> methods(count);
 	if ( entrySize == 1)
 		MethodList<A>::elementSize(state, categoryMethodListAtom);
 

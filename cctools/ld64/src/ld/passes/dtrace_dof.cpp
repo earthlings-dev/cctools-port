@@ -28,6 +28,7 @@
 #include <unistd.h>
 #include <dlfcn.h>
 
+#include <string>
 #include <vector>
 #include <map>
 #include <unordered_map>
@@ -194,14 +195,13 @@ void doPass(const Options& opts, ld::Internal& internal)
 		const char* providerStart = &it->probeName[16];
 		const char* providerEnd = strchr(providerStart, '$');
 		if ( providerEnd != NULL ) {
-			char providerName[providerEnd-providerStart+1];
-			strlcpy(providerName, providerStart, providerEnd-providerStart+1);
-			ProviderToProbes::iterator pos = providerToProbes.find(providerName);
+			std::string providerName(providerStart, providerEnd-providerStart);
+			ProviderToProbes::iterator pos = providerToProbes.find(providerName.c_str());
 			if ( pos == providerToProbes.end() ) {
-				const char* dup = strdup(providerName);
+				const char* dup = strdup(providerName.c_str());
 				providerToProbes[dup] = emptyList;
 			}
-			providerToProbes[providerName].push_back(*it);
+			providerToProbes[providerName.c_str()].push_back(*it);
 		}
 	}
 	for(std::vector<DTraceProbeInfo>::iterator it = isEnabledSites.begin(); it != isEnabledSites.end(); ++it) {
@@ -211,14 +211,13 @@ void doPass(const Options& opts, ld::Internal& internal)
 		const char* providerStart = &it->probeName[20];
 		const char* providerEnd = strchr(providerStart, '$');
 		if ( providerEnd != NULL ) {
-			char providerName[providerEnd-providerStart+1];
-			strlcpy(providerName, providerStart, providerEnd-providerStart+1);
-			ProviderToProbes::iterator pos = providerToProbes.find(providerName);
+			std::string providerName(providerStart, providerEnd-providerStart);
+			ProviderToProbes::iterator pos = providerToProbes.find(providerName.c_str());
 			if ( pos == providerToProbes.end() ) {
-				const char* dup = strdup(providerName);
+				const char* dup = strdup(providerName.c_str());
 				providerToProbes[dup] = emptyList;
 			}
-			providerToProbes[providerName].push_back(*it);
+			providerToProbes[providerName.c_str()].push_back(*it);
 		}
 	}
 	
@@ -245,16 +244,15 @@ void doPass(const Options& opts, ld::Internal& internal)
 					const char* providerStart = strchr(*sit, '$')+1;
 					const char* providerEnd = strchr(providerStart, '$');
 					if ( providerEnd != NULL ) {
-						char aProviderName[providerEnd-providerStart+1];
-						strlcpy(aProviderName, providerStart, providerEnd-providerStart+1);
-						if ( strcmp(aProviderName, providerName) == 0 )
+						std::string aProviderName(providerStart, providerEnd-providerStart);
+						if ( strcmp(aProviderName.c_str(), providerName) == 0 )
 							types.insert(*sit);
 					}
 				}
 			}
 		}
 		int typeCount = types.size();
-		const char* typeNames[typeCount];
+		std::vector<const char*> typeNames(typeCount);
 		//fprintf(stderr, "types for %s:\n", providerName);
 		uint32_t index = 0;
 		for(CStringSet::iterator it = types.begin(); it != types.end(); ++it) {
@@ -265,9 +263,9 @@ void doPass(const Options& opts, ld::Internal& internal)
 		
 		// build list of probe/isenabled sites
 		const uint32_t probeCount = probes.size();
-		const char* probeNames[probeCount];
-		const char* funtionNames[probeCount];
-		uint64_t offsetsInDOF[probeCount];
+		std::vector<const char*> probeNames(probeCount);
+		std::vector<const char*> funtionNames(probeCount);
+		std::vector<uint64_t> offsetsInDOF(probeCount);
 		index = 0;
 		for(std::vector<DTraceProbeInfo>::const_iterator it = probes.begin(); it != probes.end(); ++it) {
 			probeNames[index] = it->probeName;
@@ -287,7 +285,7 @@ void doPass(const Options& opts, ld::Internal& internal)
 		
 		// call dtrace library to create DOF section
 		size_t dofSectionSize;
-		uint8_t* p = (*pCreateDOF)(opts.architecture(), typeCount, typeNames, probeCount, probeNames, funtionNames, offsetsInDOF, &dofSectionSize);
+		uint8_t* p = (*pCreateDOF)(opts.architecture(), typeCount, typeNames.data(), probeCount, probeNames.data(), funtionNames.data(), offsetsInDOF.data(), &dofSectionSize);
 		if ( p != NULL ) {
 			char* sectionName = new char[18]; // alloc new string, pass ownership to File()
 			strcpy(sectionName, "__dof_");
@@ -301,9 +299,8 @@ void doPass(const Options& opts, ld::Internal& internal)
 				}
 			}
 			sectionNamesUsed.insert(sectionName);
-			char symbolName[strlen(providerName)+64];
-			sprintf(symbolName, "__dtrace_dof_for_provider_%s", providerName);
-			File* f = new File("__TEXT", sectionName, "dtrace", p, dofSectionSize, ld::File::Ordinal::NullOrdinal(), symbolName);
+			std::string symbolName = std::string("__dtrace_dof_for_provider_") + providerName;
+			File* f = new File("__TEXT", sectionName, "dtrace", p, dofSectionSize, ld::File::Ordinal::NullOrdinal(), symbolName.c_str());
 			if ( log ) {
 				fprintf(stderr, "libdtrace created DOF of size %ld\n", dofSectionSize);
 			}

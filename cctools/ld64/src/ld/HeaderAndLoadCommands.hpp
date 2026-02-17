@@ -31,6 +31,7 @@
 #include <mutex> // ld64-port
 #include <mach-o/loader.h>
 
+#include <string>
 #include <vector>
 
 // ld64-port start
@@ -300,9 +301,8 @@ HeaderAndLoadCommandsAtom<A>::HeaderAndLoadCommandsAtom(const Options& opts, ld:
 					bool isFrameworkReExport = false;
 					const char* lastSlash = strrchr(dylib->installPath(), '/');
 					if ( lastSlash != NULL ) {
-						char frameworkName[strlen(lastSlash)+20];
-						sprintf(frameworkName, "/%s.framework/", &lastSlash[1]);
-						isFrameworkReExport = (strstr(dylib->installPath(), frameworkName) != NULL);
+						std::string frameworkName = std::string("/") + &lastSlash[1] + ".framework/";
+						isFrameworkReExport = (strstr(dylib->installPath(), frameworkName.c_str()) != NULL);
 					}
 					if ( isFrameworkReExport ) {
 						// needs a LC_SUB_UMBRELLA command

@@ -31,6 +31,8 @@
 #include <mach-o/fat.h>
 #include <mach-o/loader.h>
 
+#include <vector>
+
 #include "MachOFileAbstraction.hpp"
 #include "parsers/macho_relocatable_file.h"
 #include "parsers/lto_file.h"
@@ -1124,10 +1126,10 @@ void dumper::dumpAtom(const ld::Atom& atom)
 		printf("%s   0x%08X -> 0x%08X: 0x%08X\n", label, lastOffset, (uint32_t)atom.size(), lastCUE);
 	}
 	if ( atom.contentType() == ld::Atom::typeCString ) {
-		uint8_t buffer[atom.size()+2];
-		atom.copyRawContent(buffer);
+		std::vector<uint8_t> buffer(atom.size()+2);
+		atom.copyRawContent(buffer.data());
 		buffer[atom.size()] = '\0';
-		printf("content:  \"%s\"\n", buffer);
+		printf("content:  \"%s\"\n", buffer.data());
 	}
 	if ( atom.fixupsBegin() != atom.fixupsEnd() ) {
 		printf("fixups:\n");

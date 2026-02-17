@@ -18,6 +18,9 @@
 #include <time.h>
 #include <Block.h>
 
+#include <string>
+#include <vector>
+
 #include "Snapshot.h"
 #include "Options.h"
 
@@ -553,9 +556,9 @@ void Snapshot::recordDylibSymbol(ld::dylib::File* dylibFile, const char *name)
                 write(dylibFd, suffix, strlen(suffix));
             } else {
                 static int symbolCounter = 0;
-                char buf[64+strlen(name)];
-                sprintf(buf, "void s_%5.5d(void) __asm(\"%s\");\nvoid s_%5.5d(){}\n", symbolCounter, name, symbolCounter);
-                write(dylibFd, buf, strlen(buf));
+                std::vector<char> buf(64+strlen(name));
+                sprintf(buf.data(), "void s_%5.5d(void) __asm(\"%s\");\nvoid s_%5.5d(){}\n", symbolCounter, name, symbolCounter);
+                write(dylibFd, buf.data(), strlen(buf.data()));
                 symbolCounter++;
             }
         }                

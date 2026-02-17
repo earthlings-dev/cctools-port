@@ -240,10 +240,15 @@ const char *xar_member_name)
 	}
 	close(xar_fd);
 
-	if(mktemp(toc_filename) == NULL){
-	    system_error("Can't create file name for xar toc\n");
-	    unlink(xar_filename);
-	    return;
+	{
+	    int tmp_fd = mkstemp(toc_filename);
+	    if(tmp_fd < 0){
+		system_error("Can't create temporary file for xar toc: %s\n",
+		    toc_filename);
+		unlink(xar_filename);
+		return;
+	    }
+	    close(tmp_fd);
 	}
 	xar = ptr_xar_open(xar_filename, READ);
 	if(!xar){

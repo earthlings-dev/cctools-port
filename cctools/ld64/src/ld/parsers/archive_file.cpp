@@ -29,6 +29,7 @@
 #include <mach-o/ranlib.h>
 #include <ar.h>
 
+#include <string>
 #include <vector>
 #include <set>
 #include <map>
@@ -395,11 +396,7 @@ typename File<A>::MemberState& File<A>::makeObjectFileForMember(const Entry* mem
 	assert(memberIndex != 0);
 	char memberName[256];
 	member->getName(memberName, sizeof(memberName));
-	char memberPath[strlen(this->path()) + strlen(memberName)+4];
-	strcpy(memberPath, this->path());
-	strcat(memberPath, "(");
-	strcat(memberPath, memberName);
-	strcat(memberPath, ")");
+	std::string memberPath = std::string(this->path()) + "(" + memberName + ")";
 	//fprintf(stderr, "using %s from %s\n", memberName, this->path());
 	try {
 		// range check
@@ -407,7 +404,7 @@ typename File<A>::MemberState& File<A>::makeObjectFileForMember(const Entry* mem
 			throwf("corrupt archive, member starts past end of file");										
 		if ( (member->content() + member->contentSize()) > (_archiveFileContent+_archiveFilelength) )
 			throwf("corrupt archive, member contents extends past end of file");										
-		const char* mPath = strdup(memberPath);
+		const char* mPath = strdup(memberPath.c_str());
 		// see if member is mach-o file
 		ld::File::Ordinal ordinal = this->ordinal().archiveOrdinalWithMemberIndex(memberIndex);
 		ld::relocatable::File* result = mach_o::relocatable::parse(member->content(), member->contentSize(), 
@@ -433,7 +430,7 @@ typename File<A>::MemberState& File<A>::makeObjectFileForMember(const Entry* mem
 		throwf("archive member '%s' with length %d is not mach-o or llvm bitcode", memberName, member->contentSize());
 	}
 	catch (const char* msg) {
-		throwf("in %s, %s", memberPath, msg);
+		throwf("in %s, %s", memberPath.c_str(), msg);
 	}
 }
 

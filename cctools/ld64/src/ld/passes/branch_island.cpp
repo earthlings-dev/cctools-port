@@ -503,9 +503,9 @@ static void makeIslandsForSection(const Options& opts, ld::Internal& state, ld::
 
 	if (_s_log) fprintf(stderr, "ld: will use %u branch island regions\n", kIslandRegionsCount);
 	typedef std::map<TargetAndOffset,const ld::Atom*, TargetAndOffsetComparor> AtomToIsland;
-    AtomToIsland* regionsMap[kIslandRegionsCount];
-	uint64_t regionAddresses[kIslandRegionsCount];
-	std::vector<const ld::Atom*>* regionsIslands[kIslandRegionsCount];
+    std::vector<AtomToIsland*> regionsMap(kIslandRegionsCount);
+	std::vector<uint64_t> regionAddresses(kIslandRegionsCount);
+	std::vector<std::vector<const ld::Atom*>*> regionsIslands(kIslandRegionsCount);
 	for(int i=0; i < kIslandRegionsCount; ++i) {
 		regionsMap[i] = new AtomToIsland();
 		regionsIslands[i] = new std::vector<const ld::Atom*>();

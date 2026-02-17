@@ -45,6 +45,7 @@
 #endif /* TAPI_SUPPORT */
 
 #include <set>
+#include <string>
 #include <vector>
 #include <map>
 #include <sstream>
@@ -884,8 +885,9 @@ bool Options::checkForFileWithSuffix(const char* possiblePath, FileInfo& result)
 
 bool Options::checkForFile(const char* format, const char* dir, const char* rootName, FileInfo& result) const
 {
-	char possiblePath[strlen(dir)+strlen(rootName)+strlen(format)+8];
-	sprintf(possiblePath, format,  dir, rootName);
+	std::vector<char> possiblePathBuf(strlen(dir)+strlen(rootName)+strlen(format)+8);
+	sprintf(possiblePathBuf.data(), format,  dir, rootName);
+	const char* possiblePath = possiblePathBuf.data();
 
 	if ( fImageSuffix != NULL ) {
 		auto possiblePathWithSuffix = addSuffix(possiblePath, fImageSuffix);
@@ -982,8 +984,8 @@ Options::FileInfo Options::findFramework(const char* frameworkName) const
 {
 	if ( frameworkName == NULL )
 		throw "-framework missing next argument";
-	char temp[strlen(frameworkName)+1];
-	strcpy(temp, frameworkName);
+	std::string tempStr(frameworkName);
+	char* temp = &tempStr[0];
 	const char* name = temp;
 	const char* suffix = NULL;
 	char* comma = strchr(temp, ',');
@@ -1340,13 +1342,11 @@ void Options::loadFileList(const char* fileOfPaths, ld::File::Ordinal baseOrdina
 		if ( file == NULL ) {
 			prefix = comma+1;
 			int realFileOfPathsLen = comma-fileOfPaths;
-			char realFileOfPaths[realFileOfPathsLen+1];
-			strncpy(realFileOfPaths,fileOfPaths, realFileOfPathsLen);
-			realFileOfPaths[realFileOfPathsLen] = '\0';
-			file = fopen(realFileOfPaths, "r");
+			std::string realFileOfPaths(fileOfPaths, realFileOfPathsLen);
+			file = fopen(realFileOfPaths.c_str(), "r");
 			if ( file == NULL )
-				throwf("-filelist file '%s' could not be opened, errno=%d (%s)\n", realFileOfPaths, errno, strerror(errno));
-			this->addDependency(Options::depFileList, realFileOfPaths);
+				throwf("-filelist file '%s' could not be opened, errno=%d (%s)\n", realFileOfPaths.c_str(), errno, strerror(errno));
+			this->addDependency(Options::depFileList, realFileOfPaths.c_str());
 		}
 	}
 	else {
@@ -1364,18 +1364,15 @@ void Options::loadFileList(const char* fileOfPaths, ld::File::Ordinal baseOrdina
 		if ( eol != NULL )
 			*eol = '\0';
 		if ( prefix != NULL ) {
-			char builtPath[strlen(prefix)+strlen(path)+2];
-			strcpy(builtPath, prefix);
-			strcat(builtPath, "/");
-			strcat(builtPath, path);
+			std::string builtPath = std::string(prefix) + "/" + path;
            if (fPipelineFifo != NULL) {
-			   FileInfo info = FileInfo(builtPath);
+			   FileInfo info = FileInfo(builtPath.c_str());
 			   info.ordinal = previousOrdinal.nextFileListOrdinal();
 			   previousOrdinal = info.ordinal;
 			   info.fromFileList = true;
               fInputFiles.push_back(info);
            } else {
-			   FileInfo info = findFile(builtPath);
+			   FileInfo info = findFile(builtPath.c_str());
 			   info.ordinal = previousOrdinal.nextFileListOrdinal();
 			   previousOrdinal = info.ordinal;
 			   info.fromFileList = true;
@@ -1455,9 +1452,8 @@ bool Options::SetWithWildcards::containsWithPrefix(const char* symbol, const cha
 	const char* s = strrchr(file, '/');
 	if ( s != NULL )
 		file = s+1;
-	char buff[strlen(file)+strlen(symbol)+2];
-	sprintf(buff, "%s:%s", file, symbol);
-	return contains(buff, &wildCardMatch);
+	std::string buff = std::string(file) + ":" + symbol;
+	return contains(buff.c_str(), &wildCardMatch);
 }
 
 bool Options::SetWithWildcards::containsNonWildcard(const char* symbol) const
@@ -2555,22 +2551,21 @@ static const char* removeDoubleSlash(const char* path)
 	if ( strstr(path, "//") == nullptr )
 		return path;
 
-	char fixedPath[strlen(path)+1];
-	char* t = fixedPath;
+	std::string fixedPath;
+	fixedPath.reserve(strlen(path)+1);
 	bool lastWasSlash = false;
 	for (const char* s=path; *s != '\0'; ++s) {
 		if ( *s == '/' ) {
 			if ( !lastWasSlash )
-				*t++ = *s;
+				fixedPath += *s;
 			lastWasSlash = true;
 		}
 		else {
-			*t++ = *s;
+			fixedPath += *s;
 			lastWasSlash = false;
 		}
 	}
-	*t = '\0';
-	return strdup(fixedPath);
+	return strdup(fixedPath.c_str());
 }
 
 //
@@ -4572,18 +4567,17 @@ void Options::buildSearchPaths(int argc, const char* argv[])
 			for (std::vector<const char*>::iterator sdkit = fSDKPaths.begin(); sdkit != fSDKPaths.end(); sdkit++) {
 				const char* sdkDir = *sdkit;
 				const int sdkDirLen = strlen(sdkDir);
-				char newPath[libDirLen + sdkDirLen+4];
-				strcpy(newPath, sdkDir);
+				std::string newPath(sdkDir);
 				if ( newPath[sdkDirLen-1] == '/' )
-					newPath[sdkDirLen-1] = '\0';
-				strcat(newPath, libDir);
+					newPath.resize(sdkDirLen-1);
+				newPath += libDir;
 				struct stat statBuffer;
-				if ( stat(newPath, &statBuffer) == 0 ) {
+				if ( stat(newPath.c_str(), &statBuffer) == 0 ) {
 					if ( (statBuffer.st_mode & S_IFDIR) == 0 ) {
-						warning("-syslibroot and -L combined path '%s' is not a directory", newPath);
+						warning("-syslibroot and -L combined path '%s' is not a directory", newPath.c_str());
 					}
 					else {
-						fLibrarySearchPaths.push_back(strdup(newPath));
+						fLibrarySearchPaths.push_back(strdup(newPath.c_str()));
 						sdkOverride = true;
 					}
 				}
@@ -4626,18 +4620,17 @@ void Options::buildSearchPaths(int argc, const char* argv[])
 			for (std::vector<const char*>::iterator sdkit = fSDKPaths.begin(); sdkit != fSDKPaths.end(); sdkit++) {
 				const char* sdkDir = *sdkit;
 				const int sdkDirLen = strlen(sdkDir);
-				char newPath[frameworkDirLen + sdkDirLen+4];
-				strcpy(newPath, sdkDir);
+				std::string newPath(sdkDir);
 				if ( newPath[sdkDirLen-1] == '/' )
-					newPath[sdkDirLen-1] = '\0';
-				strcat(newPath, frameworkDir);
+					newPath.resize(sdkDirLen-1);
+				newPath += frameworkDir;
 				struct stat statBuffer;
-				if ( stat(newPath, &statBuffer) == 0 ) {
+				if ( stat(newPath.c_str(), &statBuffer) == 0 ) {
 					if ( (statBuffer.st_mode & S_IFDIR) == 0 ) {
-						warning("-syslibroot and -F combined path '%s' is not a directory", newPath);
+						warning("-syslibroot and -F combined path '%s' is not a directory", newPath.c_str());
 					}
 					else {
-						fFrameworkSearchPaths.push_back(strdup(newPath));
+						fFrameworkSearchPaths.push_back(strdup(newPath.c_str()));
 						sdkOverride = true;
 					}
 				}

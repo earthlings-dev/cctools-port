@@ -27,6 +27,7 @@
 #include <sys/param.h>
 #include <sys/mman.h>
 #include <tapi/tapi.h>
+#include <string>
 #include <vector>
 #include <memory> // ld64-port
 #include <functional> // ld64-port
@@ -235,11 +236,9 @@ void File<A>::init(tapi::LinkerInterfaceFile* file, const Options *opts, bool bu
 	const char* lastSlash = strrchr(this->_dylibInstallPath, '/');
 	if ( lastSlash != NULL ) {
 		const char* leafName = lastSlash+1;
-		char frname[strlen(leafName)+32];
-		strcpy(frname, leafName);
-		strcat(frname, ".framework/");
+		std::string frname = std::string(leafName) + ".framework/";
 
-		if ( strstr(this->_dylibInstallPath, frname) != NULL )
+		if ( strstr(this->_dylibInstallPath, frname.c_str()) != NULL )
 			this->_frameworkName = leafName;
 	}
 	

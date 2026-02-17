@@ -822,7 +822,7 @@ my_get_expression (expressionS * ep, char ** str, int prefix_mode)
   seg = expression (ep);
   in_my_get_expression = 0;
 
-  if (ep->X_op == O_illegal)
+  if (ep->X_op == (segT)O_illegal)
     {
       /* We found a bad expression in md_operand().  */
       *str = input_line_pointer;

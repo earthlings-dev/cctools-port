@@ -30,6 +30,7 @@
 #include <sys/mman.h>
 
 
+#include <string>
 #include <vector>
 #include <set>
 #include <map>
@@ -347,11 +348,9 @@ File<A>::File(const uint8_t* fileContent, uint64_t fileLength, const char* path,
 		const char* lastSlash = strrchr(this->_dylibInstallPath, '/');
 		if ( lastSlash != NULL ) {
 			const char* leafName = lastSlash+1;
-			char frname[strlen(leafName)+32];
-			strcpy(frname, leafName);
-			strcat(frname, ".framework/");
+			std::string frname = std::string(leafName) + ".framework/";
 
-			if ( strstr(this->_dylibInstallPath, frname) != NULL )
+			if ( strstr(this->_dylibInstallPath, frname.c_str()) != NULL )
 			this->_frameworkName = leafName;
 		}
 	}

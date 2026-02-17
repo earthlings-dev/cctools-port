@@ -1755,10 +1755,9 @@ struct object *object)
 	 * of this arch's object file.
 	 */
 	input_file = makestr("/tmp/bitcode_strip.XXXXXX", NULL);
-	input_file = mktemp(input_file);
 
-	if((fd = open(input_file, O_WRONLY|O_CREAT, 0600)) < 0)
-	    system_fatal("can't open temporary file: %s", input_file);
+	if((fd = mkstemp(input_file)) < 0)
+	    system_fatal("can't create temporary file: %s", input_file);
 
 	if(write64(fd, object->object_addr, object->object_size) !=
 	        (ssize_t)object->object_size)
@@ -1771,7 +1770,12 @@ struct object *object)
 	 * Create a temporary name for the output file of the ld -r
 	 */
 	output_file = makestr("/tmp/bitcode_strip.XXXXXX", NULL);
-	output_file = mktemp(output_file);
+	{
+	    int tmp_fd = mkstemp(output_file);
+	    if(tmp_fd < 0)
+		system_fatal("can't create temporary file: %s", output_file);
+	    close(tmp_fd);
+	}
 
 	/*
 	 * Create the ld -r command line and execute it.

@@ -177,8 +177,8 @@ UnwindInfoAtom<A>::UnwindInfoAtom(const std::vector<UnwindEntry>& entries, uint6
 	}
 	
 	// fill in pages in reverse order
-	const ld::Atom* secondLevelFirstFuncs[pageCount*3];
-	uint8_t* secondLevelPagesStarts[pageCount*3];
+	std::vector<const ld::Atom*> secondLevelFirstFuncs(pageCount*3);
+	std::vector<uint8_t*> secondLevelPagesStarts(pageCount*3);
 	unsigned int endIndex = uniqueEntries.size();
 	unsigned int secondLevelPageCount = 0;
 	uint8_t* pageEnd = &_pageAlignedPages[pageCount*4096];

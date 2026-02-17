@@ -2022,7 +2022,7 @@ struct ofile *ofile)
 				  ofile->fat_header->nfat_arch, host_byte_sex);
 #endif /* __LITTLE_ENDIAN__ */
 		}
-		if(check_fat_object_in_archive(ofile) == FALSE)
+		if(check_fat_object_in_archive(ofile) == CHECK_BAD)
 		    goto fatcleanup;
 	    }
 	    else if(size - (offset + ar_name_size) >=
@@ -2345,7 +2345,7 @@ struct ofile *ofile)
 				  ofile->fat_header->nfat_arch, host_byte_sex);
 #endif /* __LITTLE_ENDIAN__ */
 		}
-		if(check_fat_object_in_archive(ofile) == FALSE)
+		if(check_fat_object_in_archive(ofile) == CHECK_BAD)
 		    goto cleanup;
 	    }
 	    else if(size - (offset + ar_name_size) >=
@@ -2662,7 +2662,7 @@ struct ofile *ofile)
 				          host_byte_sex);
 #endif /* __LITTLE_ENDIAN__ */
 			}
-			if(check_fat_object_in_archive(ofile) == FALSE)
+			if(check_fat_object_in_archive(ofile) == CHECK_BAD)
 			    goto fatcleanup;
 		    }
 		    else if(size - (offset + ar_name_size) >=

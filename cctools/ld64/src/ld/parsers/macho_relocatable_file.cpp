@@ -48,11 +48,14 @@
 #include "dwarf2.h"
 #include "debugline.h"
 
+#include <string>
+
 #include "Architectures.hpp"
 #include "Bitcode.hpp"
 #include "ld.hpp"
 #include "macho_relocatable_file.h"
 #include "qsort_r.h" // ld64-port
+#include "StackAllocator.h"
 
 
 extern void throwf(const char* format, ...) __attribute__ ((noreturn,format(printf, 1, 2)));
@@ -1822,23 +1825,6 @@ bool __builtin_mul_overflow(uint32_t a, uint32_t b, T *r)
 }
 #endif
 
-#define STACK_ALLOC_IF_SMALL(_type, _name, _actual_count, _maxCount) \
-	_type*  _name = NULL;   \
-	uint32_t _name##_count = 1; \
-	uint32_t _name##_stack_count = _actual_count ? _actual_count : 1; \
-	if ( _actual_count > _maxCount ) { \
-		uint32_t allocSize;  \
-		if ( __builtin_mul_overflow(_actual_count, sizeof(_type), &allocSize) ) \
-			throw "STACK_ALLOC_IF_SMALL allocation overflow"; \
-		_name = (_type*)malloc(allocSize); \
-		_name##_stack_count = 1; \
-	} \
-	else \
-		_name##_count = _actual_count; \
-	_type _name##_buffer[_name##_stack_count]; \
-	if ( _name == NULL ) \
-		_name = _name##_buffer;
-
 
 template <typename A>
 ld::relocatable::File* Parser<A>::parse(const ParserOptions& opts)
@@ -1870,13 +1856,13 @@ ld::relocatable::File* Parser<A>::parse(const ParserOptions& opts)
 		return _file;
 	
 	// make array of
-	uint32_t sortedSectionIndexes[_machOSectionsCount];
-	this->makeSortedSectionsArray(sortedSectionIndexes);
+	std::vector<uint32_t> sortedSectionIndexes(_machOSectionsCount);
+	this->makeSortedSectionsArray(sortedSectionIndexes.data());
 	
 	// make symbol table sorted by address
 	this->prescanSymbolTable();
-	uint32_t sortedSymbolIndexes[_symbolsInSections];
-	this->makeSortedSymbolsArray(sortedSymbolIndexes, sortedSectionIndexes);
+	std::vector<uint32_t> sortedSymbolIndexes(_symbolsInSections);
+	this->makeSortedSymbolsArray(sortedSymbolIndexes.data(), sortedSectionIndexes.data());
 		
 	// allocate Section<A> object for each mach-o section
 	makeSections();
@@ -1886,13 +1872,13 @@ ld::relocatable::File* Parser<A>::parse(const ParserOptions& opts)
 	if ( _compactUnwindSection != NULL )
 		countOfCUs = _compactUnwindSection->count();
 	// stack allocate (if not too large) cuInfoBuffer
-	STACK_ALLOC_IF_SMALL(typename CUSection<A>::Info, cuInfoArray, countOfCUs, 1024);
+	StackAllocator<typename CUSection<A>::Info, 1024> cuInfoArray(countOfCUs);
 	if ( countOfCUs != 0 )
 		_compactUnwindSection->parse(*this, countOfCUs, cuInfoArray);
 
 	// create lists of address that already have compact unwind and thus don't need the dwarf parsed
 	unsigned cuLsdaCount = 0;
-	STACK_ALLOC_IF_SMALL(pint_t, cuStarts, countOfCUs, 1024);
+	StackAllocator<pint_t, 1024> cuStarts(countOfCUs);
 	for (uint32_t i=0; i < countOfCUs; ++i) {
 		if ( CUSection<A>::encodingMeansUseDwarf(cuInfoArray[i].compactUnwindInfo) )
 			cuStarts[i] = -1;
@@ -1908,13 +1894,13 @@ ld::relocatable::File* Parser<A>::parse(const ParserOptions& opts)
 	uint32_t countOfCFIs = 0;
 	if ( _EHFrameSection != NULL )
 		countOfCFIs = _EHFrameSection->cfiCount(*this);
-	STACK_ALLOC_IF_SMALL(typename CFISection<A>::CFI_Atom_Info, cfiArray, countOfCFIs, 1024);
+	StackAllocator<typename CFISection<A>::CFI_Atom_Info, 1024> cfiArray(countOfCFIs);
 	
 	// stack allocate (if not too large) a copy of __eh_frame to apply relocations to
 	uint32_t sectSize = 4;
 	if ( (countOfCFIs != 0) && _EHFrameSection->needsRelocating() ) 
 		sectSize = _EHFrameSection->machoSection()->size()+4;
-	STACK_ALLOC_IF_SMALL(uint8_t, ehBuffer, sectSize, 50*1024);
+	StackAllocator<uint8_t, 50*1024> ehBuffer(sectSize);
 	uint32_t cfiStartsCount = 0;
 	if ( countOfCFIs != 0 ) {
 		_EHFrameSection->cfiParse(*this, ehBuffer, cfiArray, countOfCFIs, cuStarts, countOfCUs);
@@ -1935,7 +1921,7 @@ ld::relocatable::File* Parser<A>::parse(const ParserOptions& opts)
 	CFI_CU_InfoArrays cfis(cfiArray, countOfCFIs, cuInfoArray, countOfCUs);
 	
 	// create sorted array of function starts and lsda starts
-	STACK_ALLOC_IF_SMALL(pint_t, cfiStartsArray, cfiStartsCount+cuLsdaCount, 1024);
+	StackAllocator<pint_t, 1024> cfiStartsArray(cfiStartsCount+cuLsdaCount);
 	uint32_t countOfFDEs = 0;
 	uint32_t cfiStartsArrayCount = 0;
 	if ( countOfCFIs != 0 ) {
@@ -2596,9 +2582,9 @@ void Parser<A>::makeSections()
 	// classify each section by type
 	// compute how many Section objects will be needed and total size for all
 	unsigned int totalSectionsSize = 0;
-	uint8_t machOSectsStorage[sizeof(MachOSectionAndSectionClass<P>)*(_machOSectionsCount+2)]; // also room for tentative-defs and absolute symbols
-	// allocate raw storage for all section objects on stack
-	MachOSectionAndSectionClass<P>* machOSects = (MachOSectionAndSectionClass<P>*)machOSectsStorage;
+	std::vector<uint8_t> machOSectsStorage(sizeof(MachOSectionAndSectionClass<P>)*(_machOSectionsCount+2)); // also room for tentative-defs and absolute symbols
+	// allocate raw storage for all section objects
+	MachOSectionAndSectionClass<P>* machOSects = (MachOSectionAndSectionClass<P>*)machOSectsStorage.data();
 	unsigned int count = 0;
 	// local variable for bitcode parsing
 	const macho_section<P>* bitcodeSect = NULL;
@@ -4110,11 +4096,11 @@ void Parser<A>::parseStabs()
 							if ( colon != NULL ) {
 								// build underscore leading name
 								int nameLen = colon - symString;
-								char symName[nameLen+2];
-								strlcpy(&symName[1], symString, nameLen+1);
+								std::string symName(nameLen+2, '\0');
 								symName[0] = '_';
+								memcpy(&symName[1], symString, nameLen);
 								symName[nameLen+1] = '\0';
-								auto atomIt = atomMap.find(symName);
+								auto atomIt = atomMap.find(symName.c_str());
 								if (atomIt != atomMap.end()) {
 									currentAtom = atomIt->second;
 								} else {
@@ -5459,8 +5445,7 @@ const char* CUSection<arm64>::personalityName(class Parser<arm64>& parser, const
 	else {
 		const pint_t* content = (pint_t*)(this->file().fileContent() + this->_machOSection->offset() + reloc->r_address());
 		pint_t personalityAddr = *content;
-		Section<arm64>* personalitySection = parser.sectionForAddress(personalityAddr);
-		(void)personalitySection;
+		[[maybe_unused]] Section<arm64>* personalitySection = parser.sectionForAddress(personalityAddr);
 		assert((personalitySection->type() == ld::Section::typeCode) && "personality column in __compact_unwind section is not pointer to function");
 		// atoms may not be constructed yet, so scan symbol table for labels
 		const char* name = parser.scanSymbolTableForAddress(personalityAddr);
@@ -5481,7 +5466,7 @@ const char* CUSection<arm64_32>::personalityName(class Parser<arm64_32>& parser,
 	else {
 		const pint_t* content = (pint_t*)(this->file().fileContent() + this->_machOSection->offset() + reloc->r_address());
 		pint_t personalityAddr = *content;
-		Section<arm64_32>* personalitySection = parser.sectionForAddress(personalityAddr);
+		[[maybe_unused]] Section<arm64_32>* personalitySection = parser.sectionForAddress(personalityAddr);
 		assert((personalitySection->type() == ld::Section::typeCode) && "personality column in __compact_unwind section is not pointer to function");
 		// atoms may not be constructed yet, so scan symbol table for labels
 		const char* name = parser.scanSymbolTableForAddress(personalityAddr);
