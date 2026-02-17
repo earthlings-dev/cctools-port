@@ -9,7 +9,7 @@
 // Small-buffer-optimized RAII container replacing the STACK_ALLOC_IF_SMALL macro.
 // Design informed by LLVM SmallVector, Abseil InlinedVector, and Folly small_vector.
 //
-// If the requested count fits within InlineCount, uses an inline stack buffer.
+// If the requested count fits within InlineCount, uses a runtime-sized stack allocation;
 // Otherwise, heap-allocates via malloc. The destructor frees heap memory automatically,
 // fixing the memory leak present in the original macro.
 //
@@ -19,20 +19,62 @@
 //   someFunction(cuStarts);        // implicit conversion to T*
 //   T* ptr = cuStarts.data();      // explicit data() accessor
 
-template <typename T, size_t InlineCount>
+#ifndef __has_builtin
+#define __has_builtin(x) 0
+#endif
+
+template <typename T, size_t InlineCount, size_t MaxStackBytes = static_cast<size_t>(-1)>
 class StackAllocator {
     static_assert(std::is_trivially_destructible<T>::value,
                   "StackAllocator only supports trivially destructible types");
     static_assert(InlineCount > 0, "InlineCount must be positive");
 
-    alignas(T) unsigned char inline_buffer_[InlineCount * sizeof(T)];
     T* data_;
+    bool ownsHeapMemory_;
 
+    static constexpr size_t kMaxAllocaAlign = alignof(std::max_align_t);
+
+    static void* allocateOnStack(size_t alloc_size) {
+#if __has_builtin(__builtin_alloca)
+        if (alignof(T) <= kMaxAllocaAlign)
+            return __builtin_alloca(alloc_size);
+#endif
+        return nullptr;
+    }
+
+    static bool shouldUseStack(size_t n, size_t alloc_size) {
+        return (n <= InlineCount) && (alloc_size <= MaxStackBytes);
+    }
+
+    static bool isInlinePathSafe() {
+        return __has_builtin(__builtin_alloca);
+    }
 public:
-    explicit StackAllocator(size_t n) : data_(nullptr) {
+    explicit StackAllocator(size_t n) : data_(nullptr), ownsHeapMemory_(false) {
+        if (n == 0) n = 1;
+
         if (n <= InlineCount) {
-            data_ = reinterpret_cast<T*>(inline_buffer_);
-        } else {
+            size_t alloc_size;
+#if __has_builtin(__builtin_mul_overflow)
+            if (__builtin_mul_overflow(n, sizeof(T), &alloc_size))
+                throw std::bad_alloc();
+#else
+            alloc_size = n * sizeof(T);
+            if (n != 0 && alloc_size / n != sizeof(T))
+                throw std::bad_alloc();
+#endif
+            if (shouldUseStack(n, alloc_size) && isInlinePathSafe()) {
+                void* inlineBuffer = allocateOnStack(alloc_size);
+                if (inlineBuffer != nullptr) {
+                    data_ = reinterpret_cast<T*>(inlineBuffer);
+                    return;
+                }
+            }
+            data_ = static_cast<T*>(std::malloc(alloc_size));
+            if (!data_) throw std::bad_alloc();
+            ownsHeapMemory_ = true;
+        }
+        else {
             size_t alloc_size;
 #if __has_builtin(__builtin_mul_overflow)
             if (__builtin_mul_overflow(n, sizeof(T), &alloc_size))
@@ -44,11 +86,12 @@ public:
 #endif
             data_ = static_cast<T*>(std::malloc(alloc_size));
             if (!data_) throw std::bad_alloc();
+            ownsHeapMemory_ = true;
         }
     }
 
     ~StackAllocator() {
-        if (data_ != reinterpret_cast<T*>(inline_buffer_))
+        if (ownsHeapMemory_)
             std::free(data_);
     }
 
